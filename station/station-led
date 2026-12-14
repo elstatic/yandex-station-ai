@@ -1,0 +1,188 @@
+#!/bin/sh
+# BusyBox-compatible LED ring controller for rooted Yandex Station Lite.
+# Controls /sys/class/leds/micro:{red,green,blue}:ring{1,2,3} directly via sysfs
+# and can play stock firmware animations from /system/vendor/quasar/ledpatterns/*.led.
+#
+# Install on the station as /data/opt/bin/station-led (chmod +x).
+#
+# Usage:
+#   station-led off
+#   station-led mute
+#   station-led level <0-100>
+#   station-led listening | thinking | speaking | error
+#   station-led <pattern-name>   (plays /system/vendor/quasar/ledpatterns/<name>.led)
+
+LED_DIR=/sys/class/leds
+PREFIX=${LED_PREFIX:-micro}
+PATTERNS=/system/vendor/quasar/ledpatterns
+PIDFILE=/tmp/station-led.pid
+
+stop_anim() {
+    if [ -f "$PIDFILE" ]; then
+        oldpid=$(cat "$PIDFILE" 2>/dev/null)
+        if [ -n "$oldpid" ]; then
+            kill "$oldpid" 2>/dev/null
+        fi
+        rm -f "$PIDFILE"
+    fi
+}
+
+set_ring() {
+    # set_ring <1|2|3> <r> <g> <b>
+    echo "$2" > "$LED_DIR/${PREFIX}:red:ring$1/brightness" 2>/dev/null
+    echo "$3" > "$LED_DIR/${PREFIX}:green:ring$1/brightness" 2>/dev/null
+    echo "$4" > "$LED_DIR/${PREFIX}:blue:ring$1/brightness" 2>/dev/null
+}
+
+set_all() {
+    set_ring 1 "$1" "$2" "$3"
+    set_ring 2 "$1" "$2" "$3"
+    set_ring 3 "$1" "$2" "$3"
+}
+
+set_hex_ring() {
+    # set_hex_ring <1|2|3> <RRGGBB>
+    h="$2"
+    r=$((0x$(echo "$h" | cut -c1-2)))
+    g=$((0x$(echo "$h" | cut -c3-4)))
+    b=$((0x$(echo "$h" | cut -c5-6)))
+    set_ring "$1" "$r" "$g" "$b"
+}
+
+sleep_ms() {
+    ms="$1"
+    [ -z "$ms" ] && ms=100
+    [ "$ms" -lt 20 ] && ms=20
+    if command -v usleep >/dev/null 2>&1; then
+        usleep $((ms * 1000))
+    else
+        s=$((ms / 1000))
+        [ "$s" -lt 1 ] && s=1
+        sleep "$s"
+    fi
+}
+
+play_led_file() {
+    file="$1"
+    loop_flag=0
+    grep -q '^loop' "$file" 2>/dev/null && loop_flag=1
+    while :; do
+        while read -r c1 c2 c3 ms _rest; do
+            case "$c1" in
+                ""|"#"*|gammacorrection|loop) continue ;;
+            esac
+            [ -z "$c2" ] || [ -z "$c3" ] && continue
+            set_hex_ring 1 "$c1"
+            set_hex_ring 2 "$c2"
+            set_hex_ring 3 "$c3"
+            sleep_ms "$ms"
+        done < "$file"
+        [ "$loop_flag" -eq 1 ] || break
+    done
+}
+
+anim_listening() {
+    while :; do
+        set_all 60 0 180; sleep_ms 250
+        set_all 110 20 255; sleep_ms 250
+        set_all 40 160 255; sleep_ms 250
+        set_all 110 20 255; sleep_ms 250
+    done
+}
+
+anim_thinking() {
+    while :; do
+        set_ring 1 160 40 255; set_ring 2 20 10 60;   set_ring 3 20 10 60;   sleep_ms 160
+        set_ring 1 20 10 60;   set_ring 2 160 40 255; set_ring 3 20 10 60;   sleep_ms 160
+        set_ring 1 20 10 60;   set_ring 2 20 10 60;   set_ring 3 160 40 255; sleep_ms 160
+    done
+}
+
+anim_speaking() {
+    while :; do
+        set_all 20 120 220; sleep_ms 220
+        set_all 70 190 255; sleep_ms 220
+        set_all 120 80 255; sleep_ms 220
+        set_all 70 190 255; sleep_ms 220
+    done
+}
+
+anim_error() {
+    i=0
+    while [ "$i" -lt 4 ]; do
+        set_all 255 40 0; sleep_ms 200
+        set_all 0 0 0;    sleep_ms 150
+        i=$((i + 1))
+    done
+}
+
+stop_anim
+
+CMD="${1:-off}"
+case "$CMD" in
+    off)
+        set_all 0 0 0
+        ;;
+    mute)
+        set_all 220 0 0
+        ;;
+    level)
+        pct="${2:-0}"
+        [ "$pct" -lt 0 ] 2>/dev/null && pct=0
+        [ "$pct" -gt 100 ] 2>/dev/null && pct=100
+        # Map 0..100% across 3 LED segments
+        if [ "$pct" -eq 0 ]; then
+            set_all 0 0 0
+        elif [ "$pct" -le 33 ]; then
+            v=$((pct * 255 / 33))
+            set_ring 1 0 "$v" "$v"; set_ring 2 0 0 0; set_ring 3 0 0 0
+        elif [ "$pct" -le 66 ]; then
+            v=$(((pct - 33) * 255 / 33))
+            set_ring 1 0 255 255; set_ring 2 0 "$v" "$v"; set_ring 3 0 0 0
+        else
+            v=$(((pct - 66) * 255 / 34))
+            set_ring 1 0 255 255; set_ring 2 0 255 255; set_ring 3 0 "$v" "$v"
+        fi
+        ;;
+    listening|alice_listening)
+        if [ -f "$PATTERNS/alice_listening.led" ]; then
+            (play_led_file "$PATTERNS/alice_listening.led") </dev/null >/dev/null 2>&1 &
+        else
+            (anim_listening) </dev/null >/dev/null 2>&1 &
+        fi
+        echo $! > "$PIDFILE"
+        ;;
+    thinking|alice_thinking)
+        if [ -f "$PATTERNS/alice_thinking.led" ]; then
+            (play_led_file "$PATTERNS/alice_thinking.led") </dev/null >/dev/null 2>&1 &
+        else
+            (anim_thinking) </dev/null >/dev/null 2>&1 &
+        fi
+        echo $! > "$PIDFILE"
+        ;;
+    speaking|alice_speaking)
+        if [ -f "$PATTERNS/alice_speaking.led" ]; then
+            (play_led_file "$PATTERNS/alice_speaking.led") </dev/null >/dev/null 2>&1 &
+        else
+            (anim_speaking) </dev/null >/dev/null 2>&1 &
+        fi
+        echo $! > "$PIDFILE"
+        ;;
+    error)
+        if [ -f "$PATTERNS/error.led" ]; then
+            (play_led_file "$PATTERNS/error.led") </dev/null >/dev/null 2>&1 &
+        else
+            (anim_error) </dev/null >/dev/null 2>&1 &
+        fi
+        echo $! > "$PIDFILE"
+        ;;
+    *)
+        if [ -f "$PATTERNS/${CMD}.led" ]; then
+            (play_led_file "$PATTERNS/${CMD}.led") </dev/null >/dev/null 2>&1 &
+            echo $! > "$PIDFILE"
+        else
+            echo "Unknown LED command or pattern: $CMD" >&2
+            exit 1
+        fi
+        ;;
+esac

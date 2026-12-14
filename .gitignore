@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+venv/
+.venv/
+
+# Secrets & local configuration
+.env
+.env.*
+!.env.example
+secrets/
+*.key
+*.pem
+known_hosts
+
+# Custom prompts (keep .example files tracked)
+prompts/*.md
+!prompts/*.md.example
+
+# Systemd local drop-ins
+systemd/*.conf
+!systemd/*.conf.example
+
+# Runtime data, models, speaker profiles, cache, logs
+data/
+run/
+models/
+*.sock
+*.log
+*.wav
+*.raw
+*.mp3
+*.m4a
+*.onnx
+owner.npy
+owner.json
+samples/
+
+# Backups & OS junk
+*.bak*
+.DS_Store

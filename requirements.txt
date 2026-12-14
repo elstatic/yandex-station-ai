@@ -1,0 +1,12 @@
+# Core pipeline, ASR, TTS, DSP
+pipecat-ai[deepgram,silero,fish]>=0.0.60
+vosk>=0.3.45
+aiohttp>=3.9
+requests>=2.31
+numpy>=1.26
+scipy>=1.11
+soxr>=0.5
+pyrnnoise>=0.4
+av>=12.0
+python-dotenv>=1.0
+loguru>=0.7

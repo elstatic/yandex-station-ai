@@ -1,0 +1,19 @@
+[Unit]
+Description=Yandex Station AI Voice Assistant
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+# Замените User и пути на своего пользователя и директорию клонирования репозитория
+User=your-user
+SupplementaryGroups=audio
+WorkingDirectory=/opt/yandex-station-ai
+EnvironmentFile=/opt/yandex-station-ai/.env
+Environment=PYTHONWARNINGS=ignore
+ExecStart=/opt/yandex-station-ai/venv/bin/python -m src.assistant
+Restart=always
+RestartSec=5
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

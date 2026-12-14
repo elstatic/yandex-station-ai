@@ -1,0 +1,31 @@
+#!/bin/sh
+# Adjust or query speaker volume on a remote Yandex Station (via STATION_REMOTE)
+# or on the local ALSA sound card (ALSA_CARD, default "default").
+#
+# Usage:
+#   station-volume          # print current volume (e.g. 35%)
+#   station-volume 50%      # set volume to 50%
+#   station-volume 10%+     # increase by 10%
+#   station-volume 10%-     # decrease by 10%
+
+set -e
+
+if [ -z "$STATION_REMOTE" ] && [ -n "$STATION_ENV_FILE" ] && [ -r "$STATION_ENV_FILE" ]; then
+    STATION_REMOTE=$(sed -n 's/^STATION_REMOTE=//p' "$STATION_ENV_FILE" | head -n 1 | sed 's/^["'\'']//;s/["'\'']$//')
+fi
+
+if [ -n "$STATION_REMOTE" ]; then
+    if [ -n "$1" ]; then
+        $STATION_REMOTE "amixer -q sset Master $1"
+    fi
+    $STATION_REMOTE "amixer sget Master" | sed -n 's/.*Front Left: Playback [0-9]* \[\([0-9]*%\)\].*/\1/p' | head -n 1
+else
+    CARD_ARG=""
+    if [ -n "$ALSA_CARD" ]; then
+        CARD_ARG="-c $ALSA_CARD"
+    fi
+    if [ -n "$1" ]; then
+        amixer -q $CARD_ARG sset Master "$1"
+    fi
+    amixer $CARD_ARG sget Master | sed -n 's/.*\[\([0-9]*%\)\].*/\1/p' | head -n 1
+fi

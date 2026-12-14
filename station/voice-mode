@@ -1,0 +1,38 @@
+#!/bin/sh
+# Switch speaker ownership between the custom AI assistant (over SSH) and stock Alice.
+# Install on the station as /data/opt/bin/voice-mode (chmod +x).
+#
+# Usage:
+#   voice-mode custom   # stop Alice, keep PDM mic gain enabled for SSH audio streaming
+#   voice-mode alice    # restore stock Alice immediately
+#   voice-mode status   # print current mode and daemon status
+
+FLAG=/data/opt/custom-voice-mode
+
+case "$1" in
+    custom|ai)
+        mkdir -p /data/opt
+        touch "$FLAG"
+        killall quasar_launcher2 maind 2>/dev/null
+        amixer -q cset name="PDM Gain" 36
+        echo "mode: custom"
+        ;;
+    alice)
+        rm -f "$FLAG"
+        killall arecord aplay 2>/dev/null
+        /etc/init.d/S99quasar start >/dev/null 2>&1 &
+        echo "mode: alice"
+        ;;
+    status|*)
+        if [ -e "$FLAG" ]; then
+            echo "mode: custom"
+        else
+            echo "mode: alice"
+        fi
+        if pidof quasar_launcher2 >/dev/null 2>&1; then
+            echo "alice: running"
+        else
+            echo "alice: stopped"
+        fi
+        ;;
+esac

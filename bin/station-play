@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""station-play — control audio/music playback in the running Yandex Station AI assistant.
+
+Usage:
+  station-play <file-or-url>   Play local audio (mp3/ogg/wav/flac/m4a) or HTTP(S) stream
+  station-play --stop | --pause | --resume | --status
+  station-play --volume 0.5    Set player volume (0.0 .. 1.5)
+"""
+
+import json
+import os
+import socket
+import sys
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SOCK = os.environ.get("STATION_CONTROL_SOCK", os.path.join(REPO_ROOT, "run", "control.sock"))
+
+args = sys.argv[1:]
+if not args or args[0] in ("-h", "--help"):
+    print(__doc__.strip())
+    sys.exit(0)
+
+if args[0] in ("--stop", "--pause", "--resume", "--status"):
+    req = {"cmd": args[0][2:]}
+elif args[0] == "--volume" and len(args) > 1:
+    req = {"cmd": "volume", "value": float(args[1])}
+else:
+    src = args[0]
+    if "://" not in src:
+        src = os.path.abspath(os.path.expanduser(src))
+        if not os.path.isfile(src):
+            print("File not found:", src, file=sys.stderr)
+            sys.exit(2)
+    req = {"cmd": "play", "src": src}
+
+try:
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(5)
+    s.connect(SOCK)
+    s.sendall((json.dumps(req, ensure_ascii=False) + "\n").encode())
+    print(s.makefile().readline().strip())
+except OSError as e:
+    print(f"Assistant control socket unavailable ({SOCK}): {e}", file=sys.stderr)
+    sys.exit(1)

@@ -1,0 +1,36 @@
+# Drop-in конфигурация systemd для рутованной Яндекс Станции Лайт (полная замена Алисы).
+# Скопируйте в: /etc/systemd/system/station-ai.service.d/yandex-lite.conf
+# Затем выполните: sudo systemctl daemon-reload && sudo systemctl restart station-ai
+#
+# На колонке должен быть включён режим custom:
+#   /data/opt/bin/voice-mode custom
+# Чтобы вернуть штатную Алису:
+#   /data/opt/bin/voice-mode alice
+
+[Service]
+# Замените 192.168.1.50 и путь к known_hosts на параметры вашей колонки
+Environment="STATION_REMOTE=ssh -T -p 2222 -o UserKnownHostsFile=/opt/yandex-station-ai/secrets/station_known_hosts -o ServerAliveInterval=5 -o ConnectTimeout=5 root@192.168.1.50"
+
+# 6 каналов 16 кГц (ALSA plug:multi_capture):
+#   0..3 — 4 PDM-микрофона
+#   4    — аппаратный loopback-канал динамика (синхронный опорный сигнал для FDAF AEC)
+Environment=AUDIO_IN=alsa AUDIO_OUT=alsa
+Environment=AUDIO_MIC=plug:multi_capture AUDIO_SPK=default
+Environment=MIC_CHANNELS=6:0,1,2,3 AEC_REF_CHANNEL=4 AEC_ENGINE=fdaf IN_GAIN=6
+
+# Кольцо подсветки, физические и сенсорные кнопки колонки
+Environment=STATION_ENABLED=1 STATION_LISTEN_MODE=always
+Environment=STATION_LED_BIN=/data/opt/bin/station-led
+
+# Перебивание словами при активном эхоподавлении и комфортная пауза конца фразы
+Environment=BARGE_MODE=webwords
+Environment=ENDPOINTING_MS=700 VAD_STOP_SECS=0.6
+Environment=STRICT_ECHO_RATIO=0.6
+
+# Шёпот: понижаем порог тишины Vosk (40 вместо 150) и включаем детектор тональности
+Environment=VOSK_QUIET=40
+Environment=WHISPER_ENABLED=1 WHISPER_TONAL_THRESHOLD=0.12 WHISPER_GAIN=0.75
+
+# ВАЖНО: очистка зависших процессов arecord/aplay и IPC-семафоров ALSA dmix (0x400 / 0x401)
+# перед каждым стартом, иначе после обрыва SSH вывод звука на колонке зависает.
+ExecStartPre=-/usr/bin/ssh -T -p 2222 -o UserKnownHostsFile=/opt/yandex-station-ai/secrets/station_known_hosts -o ConnectTimeout=5 root@192.168.1.50 "killall arecord aplay cat 2>/dev/null; sleep 0.5; ipcrm -M 0x400 2>/dev/null; ipcrm -M 0x401 2>/dev/null; ipcrm -S 0x400 2>/dev/null; true"

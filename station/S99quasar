@@ -1,0 +1,17 @@
+#!/bin/sh
+# Init script replacement for /etc/init.d/S99quasar on rooted Yandex Station Lite.
+# When /data/opt/custom-voice-mode exists, Alice is not started on boot:
+# only network ADB check and baseline ALSA mic gain / speaker volume are applied.
+# Restore stock Alice at any time with: /data/opt/bin/voice-mode alice
+
+if [ -e /data/opt/custom-voice-mode ] && [ "$1" = "start" ]; then
+    /system/vendor/quasar/activate_adb.sh check >/dev/null 2>&1
+    # Without Alice, PDM microphone gain stays at 0 and volume resets to factory default.
+    amixer -q cset name="PDM Gain" 36
+    amixer -q sset Master 35%
+    exit 0
+fi
+
+if [ -x /system/vendor/quasar/onboot.sh ]; then
+    /system/vendor/quasar/onboot.sh "$@"
+fi

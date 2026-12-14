@@ -1,0 +1,11 @@
+# Optional: speaker verification (owner voice recognition)
+sherpa-onnx>=1.10
+scikit-learn>=1.4
+soundfile>=0.12
+
+# Optional: music playback (Yandex Music + YouTube fallback)
+yandex-music>=2.2
+yt-dlp>=2025.1
+
+# Optional: WebRTC acoustic echo cancellation (alternative to built-in FDAF)
+livekit>=1.0
